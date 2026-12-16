@@ -336,7 +336,7 @@ ${opts}
     // 2) 퀴즈 탭: 현재 풀고 있는 문제 또는 실전 상황극
     if (state.activeTab === "quiz" && state.quiz.mode === "simPlaying" && state.sim.activeSim) {
       const sim = state.sim.activeSim;
-      const turn = sim.turns[state.sim.turnIndex];
+      const turn = (state.sim.activeTurns || sim.turns)[state.sim.turnIndex];
       if (turn) {
         return {
           label: `🎭 ${sim.badge} (상황 ${state.sim.turnIndex + 1})`,
@@ -1254,7 +1254,8 @@ ${opts}
       const best = state.quizBest[state.selectedPackId];
       const allQuizzes = state.packs.flatMap((p) => p.quizzes || []);
       const activeWrongQuizzes = allQuizzes.filter((q) => state.wrongNotes.has(q.id));
-      const simCount = window.VENDOR_TOOLS ? window.VENDOR_TOOLS.SIMULATIONS.length : 0;
+      const simListAll = window.VENDOR_TOOLS ? window.VENDOR_TOOLS.SIMULATIONS : [];
+      const totalSimTurns = simListAll.reduce((acc, s) => acc + (s.turns || []).length, 0);
 
       wrap.innerHTML = `
         <div class="quiz-card" style="text-align:center;padding:24px 20px;">
@@ -1289,8 +1290,8 @@ ${opts}
               : ""
           }
           ${
-            simCount > 0
-              ? `<button class="secondary-btn" id="openSimListBtn" type="button" style="border-color:var(--primary);color:var(--primary);">🎭 카톡·메일 실전 상황극 (${simCount}편)</button>`
+            totalSimTurns > 0
+              ? `<button class="secondary-btn" id="openSimListBtn" type="button" style="border-color:var(--primary);color:var(--primary);">🎭 카톡·메일 실전 상황극 (${totalSimTurns}상황)</button>`
               : ""
           }
         </div>`;
@@ -1316,21 +1317,39 @@ ${opts}
 
     if (state.quiz.mode === "simList") {
       const sims = window.VENDOR_TOOLS ? window.VENDOR_TOOLS.SIMULATIONS : [];
+      const curPack = state.packs.find((p) => p.id === state.selectedPackId);
+      const curLevel = curPack ? curPack.level : null;
+      const ordered = [...sims].sort((a, b) => {
+        if (a.level === curLevel) return -1;
+        if (b.level === curLevel) return 1;
+        return (a.level || 99) - (b.level || 99);
+      });
+
       wrap.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-          <h2 style="margin:0;font-size:17px;font-weight:800;">🎭 실전 상황극 시뮬레이션</h2>
+          <h2 style="margin:0;font-size:17px;font-weight:800;">🎭 카톡·메일 실전 상황극</h2>
           <button class="small-pill-btn" id="backToQuizIntroBtn" type="button">← 퀴즈로</button>
         </div>
-        <p style="margin:0 0 12px;font-size:13px;color:var(--text-sub);">실제 회사 메신저·메일처럼 이어지는 3턴 상황극으로 업무 흐름과 위기 대응 감각을 길러보세요!</p>
+        <p style="margin:0 0 12px;font-size:13px;color:var(--text-sub);">단계별 10가지 실제 업무 카톡·메일 상황! 헷갈리기 쉬운 함정 보기 속에서 프로의 답장을 골라보세요.</p>
         <div class="sim-list">
-          ${sims
+          ${ordered
             .map(
               (s) => `
-            <button class="sim-card" data-sim-id="${escapeHtml(s.id)}" type="button">
-              <span class="tag-badge accent">${escapeHtml(s.badge)}</span>
-              <h3 style="margin:7px 0 4px;font-size:15.5px;font-weight:800;">${escapeHtml(s.title)}</h3>
-              <p style="margin:0;font-size:12.5px;color:var(--text-sub);">${escapeHtml(s.desc)}</p>
-            </button>`
+            <div class="sim-card" style="cursor:default;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+                <div>
+                  <span class="tag-badge accent">${escapeHtml(s.badge)}</span>
+                  ${s.level === curLevel ? `<span class="tag-badge" style="margin-left:4px;">현재 학습 단계</span>` : ""}
+                </div>
+                <span style="font-size:11.5px;font-weight:800;color:var(--text-sub);">${s.turns.length}상황</span>
+              </div>
+              <h3 style="margin:8px 0 4px;font-size:15.5px;font-weight:800;">${escapeHtml(s.title)}</h3>
+              <p style="margin:0 0 12px;font-size:12.5px;color:var(--text-sub);">${escapeHtml(s.desc)}</p>
+              <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
+                <button class="small-pill-btn" data-sim-start="${escapeHtml(s.id)}:5" type="button" style="padding:9px 8px;background:var(--primary);color:#fff;border-color:var(--primary);">⚡ 5상황 빠르게</button>
+                <button class="small-pill-btn" data-sim-start="${escapeHtml(s.id)}:all" type="button" style="padding:9px 8px;">전체 ${s.turns.length}상황 도전</button>
+              </div>
+            </div>`
             )
             .join("")}
         </div>`;
@@ -1339,20 +1358,13 @@ ${opts}
         state.quiz.mode = "intro";
         renderQuizTab();
       });
-      wrap.querySelectorAll(".sim-card").forEach((btn) => {
+      wrap.querySelectorAll("[data-sim-start]").forEach((btn) => {
         btn.addEventListener("click", () => {
-          const found = sims.find((x) => x.id === btn.dataset.simId);
+          const [simId, countStr] = btn.dataset.simStart.split(":");
+          const found = sims.find((x) => x.id === simId);
           if (!found) return;
-          state.sim = {
-            activeSim: found,
-            turnIndex: 0,
-            totalScore: 0,
-            maxScore: found.turns.length * 3,
-            history: [],
-            turnAnswered: false
-          };
-          state.quiz.mode = "simPlaying";
-          renderQuizTab();
+          const limit = countStr === "all" ? found.turns.length : Number(countStr);
+          startSimulation(found, limit);
         });
       });
       return;
@@ -1360,41 +1372,58 @@ ${opts}
 
     if (state.quiz.mode === "simPlaying") {
       const sim = state.sim.activeSim;
-      const turn = sim.turns[state.sim.turnIndex];
-      const totalTurns = sim.turns.length;
+      const turns = state.sim.activeTurns;
+      const turn = turns[state.sim.turnIndex];
+      const totalTurns = turns.length;
+      const pct = Math.round(((state.sim.turnIndex + (state.sim.turnAnswered ? 1 : 0)) / totalTurns) * 100);
+      const lastEntry = state.sim.turnAnswered ? state.sim.lastEntry : null;
 
       wrap.innerHTML = `
         <div class="quiz-card">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-            <span class="tag-badge accent">${escapeHtml(sim.badge)}</span>
-            <button class="small-pill-btn" id="exitSimBtn" type="button">목록으로</button>
+          <div class="quiz-progress-bar">
+            <div class="quiz-progress-fill" style="width:${pct}%"></div>
           </div>
-          <h3 style="margin:0 0 4px;font-size:16px;font-weight:800;">${escapeHtml(sim.title)}</h3>
-          <span style="font-size:12px;color:var(--text-sub);font-weight:700;">상황 ${state.sim.turnIndex + 1} / ${totalTurns}</span>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <span class="tag-badge accent">${escapeHtml(sim.badge)}</span>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <span style="font-size:12px;color:var(--text-sub);font-weight:800;">상황 ${state.sim.turnIndex + 1} / ${totalTurns}</span>
+              <button class="small-pill-btn" id="exitSimBtn" type="button">목록</button>
+            </div>
+          </div>
+          <h3 style="margin:0 0 2px;font-size:15.5px;font-weight:800;">${escapeHtml(sim.title)}</h3>
 
+          <!-- 상대방 메시지 채팅 영역 -->
           <div class="sim-chat-log">
-            ${state.sim.history
-              .map(
-                (h) => `
-              <div class="chat-bubble incoming"><span class="chat-sender">${escapeHtml(h.sender)}</span>${escapeHtml(h.msg)}</div>
-              <div class="chat-bubble outgoing">${escapeHtml(h.choice)}</div>
-              <div class="chat-bubble feedback ${h.good ? "" : "warn"}">${h.good ? "✅" : "💡"} ${escapeHtml(h.feedback)}</div>`
-              )
-              .join("")}
+            <div class="chat-bubble incoming">
+              <span class="chat-sender">${escapeHtml(turn.sender)}</span>
+              <div>${escapeHtml(turn.msg)}</div>
+            </div>
             ${
-              !state.sim.turnAnswered
-                ? `<div class="chat-bubble incoming"><span class="chat-sender">${escapeHtml(turn.sender)}</span>${escapeHtml(turn.msg)}</div>`
+              lastEntry
+                ? `<div class="chat-bubble outgoing">${escapeHtml(lastEntry.choice)}</div>
+                   <div class="chat-bubble feedback ${lastEntry.good ? "" : "warn"}">
+                     <strong>${lastEntry.good ? "✅ 프로의 완벽한 답장!" : "💡 실무 함정에 걸렸어요!"}</strong>
+                     <div style="margin-top:4px;">${escapeHtml(lastEntry.feedback)}</div>
+                   </div>`
                 : ""
             }
           </div>
 
+          <!-- 나의 답장 선택 영역 (채팅 영역과 명확히 분리) -->
           ${
             !state.sim.turnAnswered
-              ? `<div>
-                   ${turn.options
+              ? `<div class="sim-choice-panel">
+                   <div class="sim-choice-heading">
+                     <span>💬 나의 답장 선택하기</span>
+                     <span style="font-size:11px;opacity:0.8;">가장 적절한 대응을 고르세요</span>
+                   </div>
+                   ${turn.shuffledOptions
                      .map(
-                       (opt, idx) =>
-                         `<button class="quiz-opt" data-sim-opt="${idx}" type="button">${idx + 1}. ${escapeHtml(opt.text)}</button>`
+                       (opt, idx) => `
+                     <button class="sim-choice-btn" data-sim-opt="${idx}" type="button">
+                       <span class="sim-choice-num">${idx + 1}</span>
+                       <span>${escapeHtml(opt.text)}</span>
+                     </button>`
                      )
                      .join("")}
                  </div>`
@@ -1412,15 +1441,14 @@ ${opts}
       if (!state.sim.turnAnswered) {
         wrap.querySelectorAll("[data-sim-opt]").forEach((btn) => {
           btn.addEventListener("click", () => {
-            const opt = turn.options[Number(btn.dataset.simOpt)];
+            const opt = turn.shuffledOptions[Number(btn.dataset.simOpt)];
             state.sim.totalScore += opt.score;
-            state.sim.history.push({
-              sender: turn.sender,
-              msg: turn.msg,
+            if (opt.good) state.sim.goodCount += 1;
+            state.sim.lastEntry = {
               choice: opt.text,
               good: opt.good,
               feedback: opt.feedback
-            });
+            };
             state.sim.turnAnswered = true;
             recordDailyStreak();
             renderQuizTab();
@@ -1431,6 +1459,8 @@ ${opts}
           if (state.sim.turnIndex + 1 < totalTurns) {
             state.sim.turnIndex += 1;
             state.sim.turnAnswered = false;
+            state.sim.lastEntry = null;
+            window.scrollTo({ top: 0, behavior: "smooth" });
           } else {
             state.quiz.mode = "simResult";
           }
@@ -1442,11 +1472,12 @@ ${opts}
 
     if (state.quiz.mode === "simResult") {
       const sim = state.sim.activeSim;
+      const totalTurns = state.sim.activeTurns.length;
       const pct = Math.round((state.sim.totalScore / state.sim.maxScore) * 100);
       const rank =
         pct >= 90
           ? "🏆 3년차 에이스급 완벽 대처!"
-          : pct >= 60
+          : pct >= 70
             ? "✨ 안정적인 실무 감각이에요!"
             : "🌱 좋은 실전 예행연습이었어요! 한 번 더 도전해 봐요!";
 
@@ -1455,24 +1486,14 @@ ${opts}
           <div style="font-size:44px;margin-bottom:6px;">🎭</div>
           <span class="tag-badge accent">${escapeHtml(sim.badge)}</span>
           <h2 style="margin:10px 0 4px;font-size:26px;color:var(--primary);">${pct}점</h2>
-          <p style="margin:0 0 18px;font-size:14px;font-weight:700;">${rank}</p>
-          <button class="primary-btn" id="replaySimBtn" type="button">같은 상황극 다시 해보기 🔁</button>
-          <button class="secondary-btn" id="otherSimBtn" type="button">다른 상황극 고르기</button>
+          <p style="margin:0 0 6px;font-weight:700;">${totalTurns}상황 중 ${state.sim.goodCount}상황 완벽 대처</p>
+          <p style="margin:0 0 18px;font-size:13.5px;color:var(--text-sub);">${rank}</p>
+          <button class="primary-btn" id="replaySimBtn" type="button">같은 단계 다시 연습하기 🔁</button>
+          <button class="secondary-btn" id="otherSimBtn" type="button">다른 단계 상황극 고르기</button>
           <button class="secondary-btn" id="simToQuizBtn" type="button">퀴즈 홈으로 돌아가기</button>
         </div>`;
 
-      $("#replaySimBtn").addEventListener("click", () => {
-        state.sim = {
-          activeSim: sim,
-          turnIndex: 0,
-          totalScore: 0,
-          maxScore: sim.turns.length * 3,
-          history: [],
-          turnAnswered: false
-        };
-        state.quiz.mode = "simPlaying";
-        renderQuizTab();
-      });
+      $("#replaySimBtn").addEventListener("click", () => startSimulation(sim, totalTurns));
       $("#otherSimBtn").addEventListener("click", () => {
         state.quiz.mode = "simList";
         renderQuizTab();
@@ -1620,6 +1641,29 @@ ${opts}
       selectedOpt: null,
       wrongList: []
     };
+    renderQuizTab();
+  }
+
+  function startSimulation(simObj, limitCount) {
+    const pickedTurns = [...simObj.turns]
+      .sort(() => Math.random() - 0.5)
+      .slice(0, limitCount)
+      .map((t) => ({
+        ...t,
+        shuffledOptions: [...t.options].sort(() => Math.random() - 0.5)
+      }));
+
+    state.sim = {
+      activeSim: simObj,
+      activeTurns: pickedTurns,
+      turnIndex: 0,
+      totalScore: 0,
+      goodCount: 0,
+      maxScore: pickedTurns.length * 3,
+      turnAnswered: false,
+      lastEntry: null
+    };
+    state.quiz.mode = "simPlaying";
     renderQuizTab();
   }
 

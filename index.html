@@ -16,7 +16,7 @@
   <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png" />
   <link rel="preconnect" href="https://cdn.jsdelivr.net" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css" />
-  <link rel="stylesheet" href="styles.css?v=8" />
+  <link rel="stylesheet" href="styles.css?v=9" />
 </head>
 <body>
   <!-- 비밀번호 로그인 잠금 화면 (인증 전에는 학습 화면 및 데이터가 전혀 표시되지 않음) -->
@@ -415,9 +415,11 @@
   <!-- 토스트 알림 -->
   <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 
-  <!-- 실무 도구 & 상황극 시뮬레이션 모듈 -->
-  <script src="tools.js?v=2"></script>
+  <!-- 단계별 실전 상황극 데이터 (6단계 × 10상황 = 60개) -->
+  <script src="sims.js?v=1"></script>
+  <!-- 실무 도구 & 튜토리얼 모듈 -->
+  <script src="tools.js?v=3"></script>
   <!-- 앱 엔진 (인증 후 data/ 폴더의 암호화된 .json 파일들을 자동 복호화해 불러옵니다) -->
-  <script src="app.js?v=9"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>

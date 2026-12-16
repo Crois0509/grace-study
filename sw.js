@@ -1,5 +1,5 @@
 // VendorNote PWA Service Worker (Network-First with offline fallback)
-const CACHE_NAME = "vendornote-v1";
+const CACHE_NAME = "vendornote-v2";
 const CORE_ASSETS = [
   "./",
   "./index.html",
