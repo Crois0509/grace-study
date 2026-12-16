@@ -1,0 +1,26 @@
+{
+  "name": "벤더노트 (VendorNote)",
+  "short_name": "벤더노트",
+  "description": "유통 벤더사 영업·마케팅·무역 실무 가이드 & 툴킷",
+  "id": "./",
+  "scope": "./",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#F6F5FA",
+  "theme_color": "#6C5CE7",
+  "orientation": "portrait",
+  "icons": [
+    {
+      "src": "icons/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
